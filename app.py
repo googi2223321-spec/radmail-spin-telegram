@@ -240,7 +240,7 @@ def limited(key,count,seconds):
     q.append(now); _hits[key]=q
     return len(q)>count
 
-PUBLIC=("static","health")
+PUBLIC=("static","health","telegram_webhook")
 @app.before_request
 def csrf_check():
     if request.endpoint in PUBLIC: return
