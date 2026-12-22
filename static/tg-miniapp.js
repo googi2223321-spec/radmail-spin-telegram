@@ -1,8 +1,7 @@
 (function () {
   'use strict';
   var tg = window.Telegram && window.Telegram.WebApp;
-  var button = document.getElementById('tgFullscreenButton');
-  if (!tg) { if (button) button.hidden = true; return; }
+  if (!tg) return;
   document.documentElement.classList.add('tg-miniapp');
   var platform = String(tg.platform || '').toLowerCase();
   if (/tdesktop|macos|windows|linux/.test(platform)) {
@@ -25,26 +24,5 @@
       tg.onEvent('fullscreenChanged', syncViewport);
     }
   } catch (e) { /* Continue with the normal responsive website layout. */ }
-  function toggleFullscreen() {
-    if (typeof tg.expand === 'function') tg.expand();
-    var action;
-    try {
-      if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) action = tg.requestFullscreen();
-      else if (document.fullscreenElement && document.exitFullscreen) action = document.exitFullscreen();
-      else {
-        var root = document.documentElement;
-        var fn = root.requestFullscreen || root.webkitRequestFullscreen;
-        if (fn) action = fn.call(root);
-      }
-    } catch (e) { action = Promise.reject(e); }
-    Promise.resolve(action).catch(function () {
-      if (button) button.textContent = 'Полный экран недоступен в этом Telegram';
-    });
-  }
-  if (button) {
-    button.addEventListener('click', toggleFullscreen);
-    if (typeof tg.onEvent === 'function') tg.onEvent('fullscreenChanged', function () {
-      button.textContent = tg.isFullscreen ? '⤢ ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА' : '⛶ НА ВЕСЬ ЭКРАН';
-    });
-  }
+
 })();

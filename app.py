@@ -335,7 +335,6 @@ BASE = """<!doctype html>
 <script src="{{asset('app.js')}}" defer></script>
 </head>
 <body{% if user %} class="in" data-me="{{user['username']}}"{% endif %}>
-<button class="tg-fullscreen-button" id="tgFullscreenButton" type="button" aria-label="Развернуть на весь экран">⛶ НА ВЕСЬ ЭКРАН</button>
 <div class="top-garland" aria-hidden="true"></div>
 <div class="snow" id="snow" aria-hidden="true"></div>
 <header class="nav">

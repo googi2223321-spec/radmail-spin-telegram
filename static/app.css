@@ -1295,26 +1295,6 @@ html.tg-miniapp .wrap{
     padding-bottom:clamp(24px,3vh,48px);
   }
 }
-/* Telegram Mini App fullscreen control */
-.tg-fullscreen-button{
-  display:none;
-  position:fixed;
-  z-index:99999;
-  top:12px;
-  right:14px;
-  padding:10px 14px;
-  border:1px solid rgba(255,215,100,.65);
-  border-radius:12px;
-  background:linear-gradient(135deg,#f8cf63,#b87918);
-  color:#17120a;
-  font:700 12px/1.2 inherit;
-  cursor:pointer;
-  box-shadow:0 4px 18px rgba(0,0,0,.35);
-}
-html.tg-miniapp .tg-fullscreen-button{display:block}
-html:fullscreen,html:fullscreen body{width:100%;height:100%;min-height:100%;overflow:auto}
-@media (max-width:700px){.tg-fullscreen-button{top:8px;right:8px;padding:8px 10px;font-size:10px}}
-
 
 /* Telegram Desktop: keep the desktop composition even when the Mini App
    viewport is narrower than the normal 860px responsive breakpoint. */
@@ -1337,7 +1317,6 @@ html.tg-desktop .crash-grid>aside{grid-column:1;grid-row:1;max-height:calc(var(-
 html.tg-desktop .crash-grid>.stage{grid-column:2;grid-row:1}
 html.tg-desktop .mine-layout,html.tg-desktop .mine-layout-new{grid-template-columns:minmax(0,1.3fr) minmax(230px,.7fr);gap:14px}
 html.tg-desktop .mine-board{gap:8px}
-html.tg-desktop .tg-fullscreen-button{top:10px;right:12px}
 @media(max-width:700px){
   html.tg-desktop .wrap{padding:18px 14px 28px}
   html.tg-desktop .hero{grid-template-columns:minmax(0,1fr) minmax(180px,.8fr)}
