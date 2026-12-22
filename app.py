@@ -1,4 +1,4 @@
-import threading, sys, json
+import threading, sys, json, logging
 import os, re, secrets, time, hmac, hashlib, gzip, math, random
 import psycopg
 from psycopg.rows import dict_row
@@ -31,6 +31,8 @@ if not DATABASE_URL:
 
 app = Flask(__name__)
 app.secret_key = APP_SECRET
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper())
+logger = logging.getLogger("radmail_spin")
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 app.config["MAX_CONTENT_LENGTH"]=64*1024
 # Render serves the public site over HTTPS. Keep cookies secure by default;
@@ -213,7 +215,9 @@ def mask_secret(rows):
     for row in rows:
         if is_secret_admin(row): row["role"]="user"
     return rows
-def tag(role): return Markup(f'<span class="tag {role}">{ROLES[role]}</span>') if RANK.get(role) else ""
+def tag(role):
+    role = role if role in ROLES else "user"
+    return Markup(f'<span class="tag {role}">{ROLES[role]}</span>')
 app.jinja_env.globals.update(tag=tag, is_secret_admin=is_secret_admin)
 MOD_SECTIONS=("history","chat")
 
@@ -271,8 +275,10 @@ def finish(r):
         h["Cache-Control"]="public, max-age=31536000, immutable"
     else:
         h["Cache-Control"]="no-store"
-    h["X-Frame-Options"]="DENY"; h["X-Content-Type-Options"]="nosniff"; h["Referrer-Policy"]="same-origin"
-    h["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    h["X-Frame-Options"]="DENY"; h["X-Content-Type-Options"]="nosniff"; h["Referrer-Policy"]="strict-origin-when-cross-origin"
+    h["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
+    h["Cross-Origin-Opener-Policy"]="same-origin"
+    h["Content-Security-Policy"]="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
     if request.is_secure: h["Strict-Transport-Security"]="max-age=31536000"
     if r.status_code==200 and "gzip" in request.headers.get("Accept-Encoding","") and r.mimetype in ("text/html","text/css","text/javascript","application/javascript","application/json"):
         r.direct_passthrough=False
@@ -280,6 +286,14 @@ def finish(r):
         if len(data)>600:
             r.set_data(gzip.compress(data,5)); h["Content-Encoding"]="gzip"; h.add("Vary","Accept-Encoding")
     return r
+
+@app.errorhandler(500)
+def internal_error(error):
+    logger.exception("Unhandled application error", exc_info=error)
+    if request.path.startswith(("/chat/", "/crash/", "/mines/", "/spin", "/coinflip")):
+        return jsonify(ok=False, message="Внутренняя ошибка сервера. Попробуй ещё раз позже."), 500
+    return ("Внутренняя ошибка сервера. Попробуй обновить страницу позже.", 500,
+            {"Content-Type": "text/plain; charset=utf-8"})
 
 def login_required(fn):
     @wraps(fn)
@@ -317,107 +331,11 @@ BASE = """<!doctype html>
 <link rel="icon" href="{{asset('favicon.png')}}">
 <link rel="stylesheet" href="{{asset('app.css')}}">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script>
-(function () {
-  var tg = window.Telegram && window.Telegram.WebApp;
-  if (!tg) return;
-  document.documentElement.classList.add('tg-miniapp');
-  // Telegram Desktop can open a relatively narrow Mini App window. Select the
-  // desktop layout by Telegram platform, not by viewport width alone.
-  var platform = String(tg.platform || '').toLowerCase();
-  if (platform.indexOf('tdesktop') !== -1 || platform.indexOf('macos') !== -1 || platform.indexOf('windows') !== -1 || platform.indexOf('linux') !== -1) {
-    document.documentElement.classList.add('tg-desktop');
-  } else {
-    document.documentElement.classList.add('tg-mobile');
-  }
-
-  function syncTelegramViewport() {
-    var height = tg.viewportStableHeight || tg.viewportHeight || window.innerHeight;
-    if (height) document.documentElement.style.setProperty('--tg-viewport-height', height + 'px');
-  }
-
-  function requestAppFullscreen() {
-    try {
-      if (typeof tg.expand === 'function') tg.expand();
-      if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
-        return Promise.resolve(tg.requestFullscreen()).catch(function () {
-          // Some Telegram Desktop builds do not implement Mini App fullscreen.
-          return requestBrowserFullscreen();
-        });
-      }
-      if (!tg.isFullscreen) return requestBrowserFullscreen();
-    } catch (_) {
-      return requestBrowserFullscreen();
-    }
-    return Promise.resolve();
-  }
-
-  function requestBrowserFullscreen() {
-    var root = document.documentElement;
-    var fn = root.requestFullscreen || root.webkitRequestFullscreen;
-    if (!fn) return Promise.reject(new Error('Fullscreen is not supported by this client'));
-    try { return Promise.resolve(fn.call(root)); }
-    catch (error) { return Promise.reject(error); }
-  }
-
-  try {
-    if (typeof tg.ready === 'function') tg.ready();
-    if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#050916');
-    if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#050916');
-    if (typeof tg.expand === 'function') tg.expand();
-    syncTelegramViewport();
-    if (typeof tg.onEvent === 'function') {
-      tg.onEvent('viewportChanged', syncTelegramViewport);
-      tg.onEvent('fullscreenChanged', syncTelegramViewport);
-    }
-    requestAppFullscreen();
-  } catch (_) {}
-
-  // Some Telegram clients only allow entering fullscreen after a user gesture.
-  var retryOnce = function () {
-    requestAppFullscreen();
-    window.removeEventListener('pointerdown', retryOnce);
-    window.removeEventListener('touchstart', retryOnce);
-  };
-  window.addEventListener('pointerdown', retryOnce, { once: true, passive: true });
-  window.addEventListener('touchstart', retryOnce, { once: true, passive: true });
-})();
-</script>
+<script src="{{asset('tg-miniapp.js')}}" defer></script>
 <script src="{{asset('app.js')}}" defer></script>
 </head>
 <body{% if user %} class="in" data-me="{{user['username']}}"{% endif %}>
 <button class="tg-fullscreen-button" id="tgFullscreenButton" type="button" aria-label="Развернуть на весь экран">⛶ НА ВЕСЬ ЭКРАН</button>
-<script>
-(function () {
-  var button = document.getElementById('tgFullscreenButton');
-  if (!button) return;
-  var tg = window.Telegram && window.Telegram.WebApp;
-  if (!tg) { button.hidden = true; return; }
-  button.addEventListener('click', function () {
-    if (typeof tg.expand === 'function') tg.expand();
-    var request;
-    try {
-      if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
-        request = tg.requestFullscreen();
-      } else if (document.fullscreenElement) {
-        request = document.exitFullscreen && document.exitFullscreen();
-      } else {
-        var root = document.documentElement;
-        var fn = root.requestFullscreen || root.webkitRequestFullscreen;
-        request = fn && fn.call(root);
-      }
-    } catch (e) { request = Promise.reject(e); }
-    Promise.resolve(request).catch(function () {
-      button.textContent = 'Полный экран недоступен в этом Telegram';
-    });
-  });
-  if (typeof tg.onEvent === 'function') {
-    tg.onEvent('fullscreenChanged', function () {
-      button.textContent = tg.isFullscreen ? '⤢ ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА' : '⛶ НА ВЕСЬ ЭКРАН';
-    });
-  }
-})();
-</script>
 <div class="top-garland" aria-hidden="true"></div>
 <div class="snow" id="snow" aria-hidden="true"></div>
 <header class="nav">
@@ -1679,7 +1597,7 @@ if not TELEGRAM_WEBHOOK_SECRET and APP_SECRET:
 TELEGRAM_PUBLIC_URL = (
     os.environ.get("TELEGRAM_PUBLIC_URL")
     or os.environ.get("RENDER_EXTERNAL_URL")
-    or "https://radmail-spin-test.onrender.com"
+    or ""
 ).rstrip("/")
 
 def telegram_api(method, payload):
@@ -1700,6 +1618,9 @@ def telegram_api(method, payload):
 
 def configure_telegram_webhook():
     if not TELEGRAM_BOT_TOKEN:
+        return
+    if not TELEGRAM_PUBLIC_URL.startswith("https://"):
+        logger.error("Telegram webhook not configured: set TELEGRAM_PUBLIC_URL to the public HTTPS service URL.")
         return
     try:
         telegram_api("setWebhook", {
@@ -1746,27 +1667,45 @@ def telegram_send_welcome(chat_id):
 def telegram_webhook():
     if not TELEGRAM_BOT_TOKEN:
         abort(404)
-    if request.headers.get("X-Telegram-Bot-Api-Secret-Token", "") != TELEGRAM_WEBHOOK_SECRET:
+    supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not TELEGRAM_WEBHOOK_SECRET or not hmac.compare_digest(supplied, TELEGRAM_WEBHOOK_SECRET):
         abort(403)
-    update = request.get_json(silent=True) or {}
+    update = request.get_json(silent=True)
+    if not isinstance(update, dict):
+        return {"ok": True}
     message = update.get("message") or {}
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip()
     if chat.get("id") and (text == "/start" or text.startswith("/start@")):
-        telegram_send_welcome(chat["id"])
+        try:
+            telegram_send_welcome(int(chat["id"]))
+        except Exception as exc:
+            logger.warning("Telegram welcome delivery failed: %s", type(exc).__name__)
     elif chat.get("id") and text == "/help":
-        telegram_api("sendMessage", {
-            "chat_id": chat["id"],
-            "text": "Нажми /start, чтобы получить кнопку запуска RADMAIL SPIN."
-        })
+        try:
+            telegram_api("sendMessage", {
+                "chat_id": int(chat["id"]),
+                "text": "Нажми /start, чтобы получить кнопку запуска RADMAIL SPIN."
+            })
+        except Exception as exc:
+            logger.warning("Telegram help delivery failed: %s", type(exc).__name__)
     return {"ok": True}
 
 @app.route("/health")
-def health(): return {"status":"ok"}
+def health():
+    try:
+        with db() as c:
+            c.execute("SELECT 1")
+        return {"status": "ok", "database": "ok"}
+    except Exception as exc:
+        logger.error("Health check database failure: %s", type(exc).__name__)
+        return {"status": "error", "database": "unavailable"}, 503
 
 # Initialize schema on startup. For a public deployment, configure a persistent database.
 init_db()
 configure_telegram_webhook()
+
+
 
 if __name__=="__main__":
     app.run(host="0.0.0.0",port=int(os.environ.get("PORT","5000")),debug=False)
