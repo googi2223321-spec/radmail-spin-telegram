@@ -332,10 +332,24 @@ BASE = """<!doctype html>
     try {
       if (typeof tg.expand === 'function') tg.expand();
       if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
-        var result = tg.requestFullscreen();
-        if (result && typeof result.catch === 'function') result.catch(function () {});
+        return Promise.resolve(tg.requestFullscreen()).catch(function () {
+          // Some Telegram Desktop builds do not implement Mini App fullscreen.
+          return requestBrowserFullscreen();
+        });
       }
-    } catch (_) {}
+      if (!tg.isFullscreen) return requestBrowserFullscreen();
+    } catch (_) {
+      return requestBrowserFullscreen();
+    }
+    return Promise.resolve();
+  }
+
+  function requestBrowserFullscreen() {
+    var root = document.documentElement;
+    var fn = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!fn) return Promise.reject(new Error('Fullscreen is not supported by this client'));
+    try { return Promise.resolve(fn.call(root)); }
+    catch (error) { return Promise.reject(error); }
   }
 
   try {
@@ -364,6 +378,38 @@ BASE = """<!doctype html>
 <script src="{{asset('app.js')}}" defer></script>
 </head>
 <body{% if user %} class="in" data-me="{{user['username']}}"{% endif %}>
+<button class="tg-fullscreen-button" id="tgFullscreenButton" type="button" aria-label="Развернуть на весь экран">⛶ НА ВЕСЬ ЭКРАН</button>
+<script>
+(function () {
+  var button = document.getElementById('tgFullscreenButton');
+  if (!button) return;
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg) { button.hidden = true; return; }
+  button.addEventListener('click', function () {
+    if (typeof tg.expand === 'function') tg.expand();
+    var request;
+    try {
+      if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
+        request = tg.requestFullscreen();
+      } else if (document.fullscreenElement) {
+        request = document.exitFullscreen && document.exitFullscreen();
+      } else {
+        var root = document.documentElement;
+        var fn = root.requestFullscreen || root.webkitRequestFullscreen;
+        request = fn && fn.call(root);
+      }
+    } catch (e) { request = Promise.reject(e); }
+    Promise.resolve(request).catch(function () {
+      button.textContent = 'Полный экран недоступен в этом Telegram';
+    });
+  });
+  if (typeof tg.onEvent === 'function') {
+    tg.onEvent('fullscreenChanged', function () {
+      button.textContent = tg.isFullscreen ? '⤢ ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА' : '⛶ НА ВЕСЬ ЭКРАН';
+    });
+  }
+})();
+</script>
 <div class="top-garland" aria-hidden="true"></div>
 <div class="snow" id="snow" aria-hidden="true"></div>
 <header class="nav">
