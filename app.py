@@ -322,6 +322,14 @@ BASE = """<!doctype html>
   var tg = window.Telegram && window.Telegram.WebApp;
   if (!tg) return;
   document.documentElement.classList.add('tg-miniapp');
+  // Telegram Desktop can open a relatively narrow Mini App window. Select the
+  // desktop layout by Telegram platform, not by viewport width alone.
+  var platform = String(tg.platform || '').toLowerCase();
+  if (platform.indexOf('tdesktop') !== -1 || platform.indexOf('macos') !== -1 || platform.indexOf('windows') !== -1 || platform.indexOf('linux') !== -1) {
+    document.documentElement.classList.add('tg-desktop');
+  } else {
+    document.documentElement.classList.add('tg-mobile');
+  }
 
   function syncTelegramViewport() {
     var height = tg.viewportStableHeight || tg.viewportHeight || window.innerHeight;
