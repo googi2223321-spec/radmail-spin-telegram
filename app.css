@@ -1271,3 +1271,27 @@ tr:last-child td{border-bottom:0}
 #c-form #c-btn{min-width:210px;min-height:62px;padding:0 28px;font-size:17px;font-weight:900;border-radius:14px}
 #c-screen.counting #c-mult{display:block}
 @media(max-width:860px){#c-form #c-btn{min-height:60px;font-size:17px}}
+
+/* Telegram Mini App: use the full available client area on mobile and desktop. */
+html.tg-miniapp,
+html.tg-miniapp body{
+  width:100%;
+  min-width:0;
+  min-height:100%;
+}
+html.tg-miniapp body{
+  min-height:var(--tg-viewport-height,100dvh);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html.tg-miniapp .wrap{
+  width:100%;
+  max-width:none;
+  padding-left:clamp(12px,2vw,32px);
+  padding-right:clamp(12px,2vw,32px);
+}
+@media (min-width:900px){
+  html.tg-miniapp .wrap{
+    padding-top:clamp(20px,2.4vh,36px);
+    padding-bottom:clamp(24px,3vh,48px);
+  }
+}

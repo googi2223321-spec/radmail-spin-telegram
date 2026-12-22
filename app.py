@@ -321,6 +321,7 @@ BASE = """<!doctype html>
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   if (!tg) return;
+  document.documentElement.classList.add('tg-miniapp');
 
   function syncTelegramViewport() {
     var height = tg.viewportStableHeight || tg.viewportHeight || window.innerHeight;
@@ -1621,8 +1622,10 @@ if not TELEGRAM_WEBHOOK_SECRET and APP_SECRET:
     TELEGRAM_WEBHOOK_SECRET = hashlib.sha256(
         ("radmail-spin-telegram:" + APP_SECRET).encode("utf-8")
     ).hexdigest()[:48]
-TELEGRAM_PUBLIC_URL = os.environ.get(
-    "RENDER_EXTERNAL_URL", "https://rdc-spin.onrender.com"
+TELEGRAM_PUBLIC_URL = (
+    os.environ.get("TELEGRAM_PUBLIC_URL")
+    or os.environ.get("RENDER_EXTERNAL_URL")
+    or "https://radmail-spin-test.onrender.com"
 ).rstrip("/")
 
 def telegram_api(method, payload):
